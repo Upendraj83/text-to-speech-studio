@@ -51,10 +51,13 @@ def echon_paths():
     return root, next((path for path in paths if path.is_file()), paths[0])
 
 
-def model_version(voice):
+def model_version(voice, model_id=None):
     if voice.lower().startswith("echon"):
         _, model = echon_paths()
         return str(model.stat().st_mtime_ns) if model.is_file() else "missing"
+    if voice.lower().startswith("elevenlabs:"):
+        import elevenlabs_provider
+        return "elevenlabs-" + elevenlabs_provider.get_default_model(model_id)
     try:
         return "edge-" + importlib.metadata.version("edge-tts")
     except importlib.metadata.PackageNotFoundError:
@@ -63,14 +66,21 @@ def model_version(voice):
 
 def pronunciation(text, rules, voice):
     """Map spans in substituted speech back to the original caption characters."""
-    locale = "en-US" if voice.lower().startswith("echon") else "-".join(voice.split("-")[:2])
+    low = voice.lower()
+    if low.startswith("echon"):
+        locale = "en-US"
+    elif low.startswith("elevenlabs:"):
+        locale = ""
+    else:
+        locale = "-".join(voice.split("-")[:2])
+    allowed = ("", locale.lower(), locale[:2].lower()) if locale else ("",)
     replacements = {r["word"]: r["spoken"] for r in rules if r["word"] and r["spoken"]
-                    and r.get("locale", "").lower() in ("", locale.lower(), locale[:2].lower())}
+                    and r.get("locale", "").lower() in allowed}
     if not replacements:
         return text, list(range(len(text) + 1))
     words = "|".join(re.escape(k) for k in sorted(replacements, key=len, reverse=True))
     parts, boundaries, pos = [], [0], 0
-    for match in re.finditer(r"(?<!\w)(?:" + words + r")(?!\w)", text):
+    for match in re.finditer(r"(?<![\w\u0980-\u09ff])(?:" + words + r")(?![\w\u0980-\u09ff])", text):
         parts.append(text[pos:match.start()])
         boundaries.extend(range(pos + 1, match.start() + 1))
         spoken = replacements[match.group()]
@@ -84,12 +94,15 @@ def pronunciation(text, rules, voice):
 
 
 def phrases(text):
-    return [part.strip() for part in re.split(r"(?<=[.!?。！？])\s+|\n+", text) if part.strip()]
+    return [part.strip() for part in re.split(r"(?<=[.!?।。！？])\s+|\n+", text) if part.strip()]
 
 
 async def render_take(engine, line, rules=(), offline=False, sample_rate=RATE):
+    import elevenlabs_provider
+
     voice, original = line.voice, line.text.strip()
     local = voice.lower().startswith("echon")
+    is_elevenlabs = elevenlabs_provider.is_elevenlabs_voice(voice)
     if offline and not local:
         raise ValueError("Offline-only projects require an ECHON voice.")
     if not original:
@@ -109,6 +122,32 @@ async def render_take(engine, line, rules=(), offline=False, sample_rate=RATE):
             samples.extend(pcm(audio, sample_rate))
             cues.append([round(start * 1000 / sample_rate), round(len(samples) * 500 / sample_rate), phrase])
         return bytes(samples), cues
+
+    if is_elevenlabs:
+        import asyncio
+        spoken, _ = pronunciation(original, rules, voice)
+        audio_bytes, cues = await asyncio.to_thread(
+            elevenlabs_provider.synthesize,
+            spoken,
+            voice,
+            engine.get_elevenlabs_api_key(),
+            engine.get_elevenlabs_model(),
+            line.rate,
+            "mp3_44100_128",
+            engine._elevenlabs_voice_settings,
+            True,
+        )
+        samples = pcm(audio_bytes, sample_rate)
+        duration = round(len(samples) * 500 / sample_rate)
+        if not cues:
+            cues = [[0, duration, original]] if duration > 0 else []
+        else:
+            for cue in cues:
+                cue[0], cue[1] = min(cue[0], duration), min(cue[1], duration)
+            cues = [cue for cue in cues if cue[1] > cue[0]]
+            if not cues and duration > 0:
+                cues = [[0, duration, original]]
+        return samples, cues
 
     import aiohttp
     import edge_tts
@@ -134,14 +173,14 @@ async def render_take(engine, line, rules=(), offline=False, sample_rate=RATE):
         raise ConnectionError(f"The online voice service could not finish the line: {exc}") from exc
     samples = pcm(bytes(audio))
     duration = round(len(samples) * 500 / RATE)
-    if not cues or spoken[pos:].strip(" .,!?"):
+    if not cues or spoken[pos:].strip(" .,!?।"):
         cues = [[0, duration, original]]
     for cue in cues:
         cue[0], cue[1] = min(cue[0], duration), min(cue[1], duration)
     return samples, [cue for cue in cues if cue[1] > cue[0]]
 
 
-def take_key(line, rules):
-    payload = [line.text, line.voice, line.rate, line.pitch, line.volume, rules, model_version(line.voice), 1]
+def take_key(line, rules, model_id=None):
+    payload = [line.text, line.voice, line.rate, line.pitch, line.volume, rules, model_version(line.voice, model_id), 1]
     return hashlib.sha256(json.dumps(payload, ensure_ascii=False).encode()).hexdigest()
 
