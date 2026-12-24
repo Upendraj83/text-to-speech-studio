@@ -53,7 +53,8 @@ def render(engine, root, data):
     if data.get("offline") and not line.voice.lower().startswith("echon"):
         raise ValueError("Choose ECHON for this offline-only project.")
     rules = data.get("rules", [])
-    signature = audio.take_key(line, rules)
+    model_id = engine.get_elevenlabs_model() if line.voice.lower().startswith("elevenlabs:") else None
+    signature = audio.take_key(line, rules, model_id=model_id)
     cache = engine.data_dir / "take-index"
     cache.mkdir(exist_ok=True)
     index = cache / (signature + ".json")

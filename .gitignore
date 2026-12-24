@@ -18,6 +18,7 @@ env/
 web_output/
 batch_output/
 .tts_studio/
+.tts_data/
 !keep_me.mp3
 
 # OS / editor cruft

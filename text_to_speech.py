@@ -106,6 +106,7 @@ async def print_voices(
         table.add_column("Voice ID / ShortName", style="bold green")
         table.add_column("Locale", style="yellow")
         table.add_column("Gender", style="magenta")
+        table.add_column("Provider", style="cyan")
         table.add_column("Friendly Name", style="white")
 
         for v in voices[:100]:  # limit display to first 100 for readability
@@ -113,6 +114,7 @@ async def print_voices(
                 v.get("ShortName", ""),
                 v.get("Locale", ""),
                 v.get("Gender", ""),
+                v.get("Provider", "Edge TTS"),
                 v.get("FriendlyName", ""),
             )
         console.print(table)
@@ -122,7 +124,7 @@ async def print_voices(
         print(f"\nAvailable Voices ({len(voices)} matching):")
         print("-" * 65)
         for v in voices[:100]:
-            print(f"{v.get('ShortName'):35s} ({v.get('Locale')}, {v.get('Gender')}): {v.get('FriendlyName')}")
+            print(f"{v.get('ShortName'):35s} ({v.get('Locale')}, {v.get('Gender')}, {v.get('Provider', 'Edge TTS')}): {v.get('FriendlyName')}")
         if len(voices) > 100:
             print(f"... and {len(voices) - 100} more. Filter with --locale or --search.")
         print("-" * 65)
@@ -130,10 +132,16 @@ async def print_voices(
 
 async def audition_voice(engine: TTSStudioEngine, voice: str, output: str = "sample.mp3") -> None:
     """Generate and notify user of a voice sample."""
-    sample_text = (
-        "Hello! This is a high-definition neural voice demonstration from Text to Speech Studio. "
-        "Every word is rendered with natural human inflection."
-    )
+    if voice.lower().startswith("bn-"):
+        sample_text = (
+            "নমস্কার! এটি টেক্সট টু স্পিচ স্টুডিও থেকে একটি বাংলা নিউরাল কণ্ঠস্বরের নমুনা। "
+            "প্রতিটি শব্দ স্বাভাবিক ও স্পষ্টভাবে উচ্চারিত হচ্ছে।"
+        )
+    else:
+        sample_text = (
+            "Hello! This is a high-definition neural voice demonstration from Text to Speech Studio. "
+            "Every word is rendered with natural human inflection."
+        )
     if HAS_RICH:
         console.print(f"[bold cyan]Auditioning voice:[/bold cyan] [bold green]{voice}[/bold green]...")
     else:
@@ -237,6 +245,13 @@ def main() -> None:
   # Search voices & audition
   python text_to_speech.py --list-voices --locale en-US --gender Female
   python text_to_speech.py --sample --voice en-US-AvaNeural
+  # Bengali male & female voices (Bangladesh & India)
+  python text_to_speech.py "স্বাগতম! বাংলা টেক্সট টু স্পিচ স্টুডিও।" --voice bn-BD-NabanitaNeural --srt
+  python text_to_speech.py --list-voices --locale bn
+
+  # ElevenLabs AI (requires ELEVENLABS_API_KEY env var)
+  python text_to_speech.py "Hello world" --voice elevenlabs:<voice_id> --elevenlabs-model eleven_v4 --srt
+  python text_to_speech.py --list-voices --provider elevenlabs
 """,
     )
 
@@ -247,8 +262,9 @@ def main() -> None:
     parser.add_argument("-r", "--rate", default="+0%", help="Speaking speed modifier, e.g. +15%%, -10%% (default: +0%%).")
     parser.add_argument("-p", "--pitch", default="+0Hz", help="Pitch shift, e.g. +20Hz, -15Hz (default: +0Hz).")
     parser.add_argument("--volume", default="+0%", help="Volume modifier, e.g. +20%%, -10%% (default: +0%%).")
-    parser.add_argument("--provider", choices=["edge", "echon"], default=None, help="TTS provider engine (choices: edge, echon).")
-    parser.add_argument("--preset", help="Apply a studio audio preset (e.g. echon, tiktok, podcast, trailer, storyteller, calm_asmr).")
+    parser.add_argument("--provider", choices=["edge", "echon", "elevenlabs"], default=None, help="TTS provider engine (choices: edge, echon, elevenlabs).")
+    parser.add_argument("--elevenlabs-model", default=None, help="ElevenLabs model ID (e.g. eleven_v4, eleven_v4_turbo, eleven_v3).")
+    parser.add_argument("--preset", help="Apply a studio audio preset (e.g. bengali_bd_female, bengali_bd_male, echon, tiktok, podcast).")
     parser.add_argument("--list-presets", action="store_true", help="List all built-in and custom presets.")
     parser.add_argument("--srt", action="store_true", help="Generate synchronized SubRip (.srt) subtitle file.")
     parser.add_argument("--vtt", action="store_true", help="Generate synchronized WebVTT (.vtt) subtitle file.")
@@ -256,7 +272,7 @@ def main() -> None:
     parser.add_argument("--batch", help="Glob pattern for batch processing text files (e.g. 'scripts/*.txt').")
     parser.add_argument("--output-dir", default="batch_output", help="Directory for batch outputs (default: batch_output).")
     parser.add_argument("--list-voices", action="store_true", help="List available neural voices.")
-    parser.add_argument("--locale", help="Filter voices by locale (e.g. en-US, es-ES, ja-JP).")
+    parser.add_argument("--locale", help="Filter voices by locale (e.g. bn, bn-BD, bn-IN, en-US, ja-JP).")
     parser.add_argument("--gender", choices=["Male", "Female"], help="Filter voices by gender.")
     parser.add_argument("--search", help="Search voices by keyword, name, or country.")
     parser.add_argument("--sample", action="store_true", help="Audition a voice sample audio clip.")
@@ -265,6 +281,9 @@ def main() -> None:
 
     args = parser.parse_args()
     engine = TTSStudioEngine()
+
+    if args.elevenlabs_model:
+        engine.configure_elevenlabs(model_id=args.elevenlabs_model)
 
     # 1. Preset listing
     if args.list_presets:
@@ -275,18 +294,25 @@ def main() -> None:
     # 2. Voice listing
     if args.list_voices:
         print_banner()
-        asyncio.run(print_voices(engine, locale=args.locale, gender=args.gender, search=args.search))
+        if args.provider == "elevenlabs":
+            try:
+                engine.refresh_elevenlabs_voices()
+            except Exception as exc:
+                sys.exit(f"Error loading ElevenLabs voices: {exc}")
+        asyncio.run(print_voices(engine, locale=args.locale, gender=args.gender, search=args.search or ("elevenlabs:" if args.provider == "elevenlabs" else None)))
         return
 
     # 3. Voice audition sample
     if args.sample:
         print_banner()
-        asyncio.run(audition_voice(engine, voice=args.voice, output=args.output or f"sample_{args.voice}.mp3"))
+        asyncio.run(audition_voice(engine, voice=args.voice, output=args.output or f"sample_{args.voice.replace(':', '_')}.mp3"))
         return
 
     # Provider and voice resolution
     if getattr(args, "provider", None) == "echon":
         args.voice = "echon-narrator"
+    elif getattr(args, "provider", None) == "elevenlabs" and not args.voice.lower().startswith("elevenlabs:"):
+        sys.exit("Error: with --provider elevenlabs, specify --voice elevenlabs:<voice_id> (or list voices with --list-voices --provider elevenlabs).")
 
     voice = args.voice
     rate = args.rate

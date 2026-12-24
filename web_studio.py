@@ -897,6 +897,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <button class="tab-btn active" onclick="switchTab('studio', this)"><i class="fa-solid fa-microphone-lines"></i> Single Studio</button>
       <button class="tab-btn" onclick="switchTab('dialogue', this)"><i class="fa-solid fa-comments"></i> Dialogue Lab</button>
       <button class="tab-btn" onclick="switchTab('voices', this)"><i class="fa-solid fa-list-ul"></i> Voice Directory</button>
+      <button class="tab-btn" onclick="switchTab('elevenlabs', this)"><i class="fa-solid fa-wand-magic-sparkles"></i> ElevenLabs AI</button>
       <button class="tab-btn" onclick="switchTab('api', this)"><i class="fa-solid fa-code"></i> REST API</button>
     </div>
 
@@ -997,6 +998,9 @@ HTML_PAGE = r"""<!DOCTYPE html>
           <button id="dialogueBtn" class="btn-primary" style="background: linear-gradient(135deg, #9d4edd, #00d2ff);" onclick="generateDialogue()">
             <i class="fa-solid fa-wand-magic-sparkles"></i> <span>Compile Master Dialogue</span>
           </button>
+          <button type="button" class="btn-secondary" onclick="loadBengaliDialogueSample()">
+            <span>🇧🇩 Load Bengali Sample</span>
+          </button>
           <div id="dialogueDownloads" style="display: none; gap: 8px;">
             <a id="dialogueMp3" class="btn-secondary" href="#" download><i class="fa-solid fa-download"></i> Master Audio</a>
             <a id="dialogueSrt" class="btn-secondary" href="#" download><i class="fa-solid fa-closed-captioning"></i> Dialogue SRT</a>
@@ -1038,14 +1042,76 @@ HTML_PAGE = r"""<!DOCTYPE html>
       </div>
     </section>
 
-    <!-- TAB 4: REST API DOCS -->
+    <!-- TAB 4: ELEVENLABS AI -->
+    <section id="tab-elevenlabs" class="tab-content">
+      <div class="glass-card">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+          <h3 style="font-size:16px; color:var(--accent-purple); display:flex; align-items:center; gap:8px;">
+            <i class="fa-solid fa-wand-magic-sparkles"></i> ElevenLabs AI Voice Integration
+          </h3>
+          <span id="elStatusBadge" class="opt-badge" style="padding:4px 10px; font-size:12px;">Not configured</span>
+        </div>
+        <p style="font-size:13px; color:var(--subtext); margin-bottom:16px;">
+          Connect your ElevenLabs API key to unlock ultra-realistic multilingual voices (including <b>Bengali / বাংলা</b> via <code>eleven_v4</code>, <code>eleven_v4_turbo</code>, and <code>eleven_v3</code>). Keys are held in server memory for this session only and are never saved to disk.
+        </p>
+
+        <div class="controls-grid">
+          <div class="control-item">
+            <label>ElevenLabs API Key (or set <code>ELEVENLABS_API_KEY</code>)</label>
+            <input type="password" id="elApiKey" placeholder="sk_..." autocomplete="off">
+          </div>
+          <div class="control-item">
+            <label>Model</label>
+            <select id="elModelSelect">
+              <option value="eleven_v4">Eleven v4 (Best Quality · 90+ langs incl. Bengali)</option>
+              <option value="eleven_v4_turbo">Eleven v4 Turbo (Low Latency · 90+ langs incl. Bengali)</option>
+              <option value="eleven_v3">Eleven v3 (Expressive · 70+ langs incl. Bengali)</option>
+              <option value="eleven_multilingual_v2">Eleven Multilingual v2 (29 langs · no Bengali)</option>
+              <option value="eleven_flash_v2_5">Eleven Flash v2.5 (Fast · 32 langs · no Bengali)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="controls-grid" style="margin-top:12px;">
+          <div class="control-item">
+            <label>Stability: <span id="elStabilityLabel" style="color:var(--accent);">0.50</span></label>
+            <input type="range" id="elStability" min="0" max="1" step="0.05" value="0.5" oninput="document.getElementById('elStabilityLabel').textContent = parseFloat(this.value).toFixed(2)">
+          </div>
+          <div class="control-item">
+            <label>Similarity Boost: <span id="elSimilarityLabel" style="color:var(--accent);">0.75</span></label>
+            <input type="range" id="elSimilarity" min="0" max="1" step="0.05" value="0.75" oninput="document.getElementById('elSimilarityLabel').textContent = parseFloat(this.value).toFixed(2)">
+          </div>
+          <div class="control-item">
+            <label>Style Exaggeration: <span id="elStyleLabel" style="color:var(--accent-purple);">0.00</span></label>
+            <input type="range" id="elStyle" min="0" max="1" step="0.05" value="0" oninput="document.getElementById('elStyleLabel').textContent = parseFloat(this.value).toFixed(2)">
+          </div>
+        </div>
+
+        <div class="action-row" style="margin-top:16px;">
+          <button type="button" class="btn-primary" id="elSaveBtn" onclick="saveElevenLabsConfig()">
+            <i class="fa-solid fa-plug"></i> <span>Save &amp; Load ElevenLabs Voices</span>
+          </button>
+          <button type="button" class="btn-secondary" onclick="clearElevenLabsKey()">
+            <i class="fa-solid fa-trash"></i> <span>Clear Session Key</span>
+          </button>
+          <span id="elMessage" style="font-size:12px; color:var(--subtext);"></span>
+        </div>
+
+        <div id="elVoicesContainer" style="margin-top:18px; display:none;">
+          <h4 style="font-size:14px; margin-bottom:10px; color:var(--text);">Loaded ElevenLabs Voices (<span id="elVoiceCount">0</span>)</h4>
+          <div id="elVoicesGrid" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:10px;"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: REST API DOCS -->
     <section id="tab-api" class="tab-content">
       <div class="glass-card">
         <h3 style="font-size: 16px; margin-bottom: 8px; color: var(--accent); display:flex; align-items:center; gap:8px;">
           <i class="fa-solid fa-code"></i> Developer REST API Endpoints
         </h3>
         <p style="font-size: 13px; color: var(--subtext); margin-bottom: 16px;">
-          Integrate neural TTS directly into your apps, bots, Discord servers, and content automation pipelines.
+          Integrate neural TTS (Edge TTS, Bengali voices, ECHON offline, and ElevenLabs AI) directly into your apps, bots, and automation pipelines.
         </p>
 
         <div style="display: flex; flex-direction: column; gap: 14px;">
@@ -1054,7 +1120,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
               <span style="background: #00d2ff; color:#000; font-weight:700; font-size:11px; padding:2px 6px; border-radius:4px;">POST</span>
               <code style="color:var(--text); font-family:var(--font-mono);">/api/synthesize</code>
             </div>
-            <p style="font-size: 12px; color: var(--subtext);">Body: <code>{"text": "Hello world", "voice": "en-US-ChristopherNeural", "rate": "+0%", "subtitles": true}</code></p>
+            <p style="font-size: 12px; color: var(--subtext);">Body: <code>{"text": "স্বাগতম!", "voice": "bn-BD-NabanitaNeural", "rate": "+0%", "subtitles": true}</code> (or <code>"voice": "elevenlabs:&lt;voice_id&gt;"</code>, optional <code>"elevenlabs_model": "eleven_v4"</code>)</p>
           </div>
 
           <div style="background: var(--input-bg); padding: 14px; border-radius: 8px; border: 1px solid var(--card-border);">
@@ -1062,7 +1128,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
               <span style="background: #9d4edd; color:#fff; font-weight:700; font-size:11px; padding:2px 6px; border-radius:4px;">POST</span>
               <code style="color:var(--text); font-family:var(--font-mono);">/api/dialogue</code>
             </div>
-            <p style="font-size: 12px; color: var(--subtext);">Body: <code>{"script": "[Alice]: Hi!\n[Bob]: Hello!"}</code></p>
+            <p style="font-size: 12px; color: var(--subtext);">Body: <code>{"script": "[নবনীতা | bn-BD-NabanitaNeural]: হ্যালো!\n[প্রদীপ | bn-BD-PradeepNeural]: কেমন আছেন?"}</code></p>
           </div>
 
           <div style="background: var(--input-bg); padding: 14px; border-radius: 8px; border: 1px solid var(--card-border);">
@@ -1070,7 +1136,15 @@ HTML_PAGE = r"""<!DOCTYPE html>
               <span style="background: #00f59b; color:#000; font-weight:700; font-size:11px; padding:2px 6px; border-radius:4px;">GET</span>
               <code style="color:var(--text); font-family:var(--font-mono);">/api/voices</code>
             </div>
-            <p style="font-size: 12px; color: var(--subtext);">Returns full array of available neural voices with gender and locale tags.</p>
+            <p style="font-size: 12px; color: var(--subtext);">Returns full array of available neural voices (including Bengali BD/IN, ECHON, and loaded ElevenLabs voices) with gender, locale, and provider tags.</p>
+          </div>
+
+          <div style="background: var(--input-bg); padding: 14px; border-radius: 8px; border: 1px solid var(--card-border);">
+            <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 6px;">
+              <span style="background: #ff007f; color:#fff; font-weight:700; font-size:11px; padding:2px 6px; border-radius:4px;">GET/POST</span>
+              <code style="color:var(--text); font-family:var(--font-mono);">/api/elevenlabs/status &nbsp;·&nbsp; /api/elevenlabs/config &nbsp;·&nbsp; /api/elevenlabs/voices</code>
+            </div>
+            <p style="font-size: 12px; color: var(--subtext);">Check ElevenLabs connection status, configure session API key / model / voice settings, and fetch account voices.</p>
           </div>
         </div>
       </div>
@@ -1100,6 +1174,10 @@ HTML_PAGE = r"""<!DOCTYPE html>
             <button class="modal-chip" onclick="setModalRegionFilter('en-US', this)">🇺🇸 US English</button>
             <button class="modal-chip" onclick="setModalRegionFilter('en-GB', this)">🇬🇧 UK English</button>
             <button class="modal-chip" onclick="setModalRegionFilter('en-IN', this)">🇮🇳 Indian English</button>
+            <button class="modal-chip" onclick="setModalRegionFilter('bn-', this)">🇧🇩 Bengali (All)</button>
+            <button class="modal-chip" onclick="setModalRegionFilter('bn-BD', this)">🇧🇩 Bengali (BD)</button>
+            <button class="modal-chip" onclick="setModalRegionFilter('bn-IN', this)">🇮🇳 Bengali (IN)</button>
+            <button class="modal-chip" onclick="setModalRegionFilter('provider:ElevenLabs', this)">✨ ElevenLabs</button>
             <button class="modal-chip" onclick="setModalRegionFilter('hi-IN', this)">🇮🇳 Hindi</button>
             <button class="modal-chip" onclick="setModalRegionFilter('ja-JP', this)">🇯🇵 Japanese</button>
             <button class="modal-chip" onclick="setModalRegionFilter('es-', this)">🇪🇸 Spanish</button>
@@ -1145,6 +1223,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
         renderPresets();
         renderVoiceSelect();
         renderVoiceTable(allVoices);
+        await loadElevenLabsStatus();
       } catch (err) {
         console.error('Init error:', err);
       }
@@ -1254,16 +1333,20 @@ HTML_PAGE = r"""<!DOCTYPE html>
       list.forEach(v => {
         const isSelected = v.ShortName === selectedVoiceId;
         const isFem = v.Gender === 'Female';
+        const provider = v.Provider || 'Edge TTS';
         const card = document.createElement('div');
         card.className = `voice-hub-card ${isSelected ? 'selected' : ''}`;
         card.innerHTML = `
           <div>
-            <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:6px;">
-              <span style="font-weight:700; font-size:13px; color:var(--text);">${escapeHtml(v.ShortName)}</span>
-              <span class="tag-gender ${isFem ? 'tag-female' : 'tag-male'}">${v.Gender}</span>
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:6px; gap:6px;">
+              <span style="font-weight:700; font-size:13px; color:var(--text); word-break:break-all;">${escapeHtml(v.ShortName)}</span>
+              <span class="tag-gender ${isFem ? 'tag-female' : 'tag-male'}">${escapeHtml(v.Gender)}</span>
             </div>
             <div style="font-size:12px; color:var(--subtext); margin-bottom:4px;">${escapeHtml(v.FriendlyName)}</div>
-            <span class="opt-badge" style="background:rgba(0,210,255,0.1); color:var(--accent); font-weight:600;">${v.Locale}</span>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <span class="opt-badge" style="background:rgba(0,210,255,0.1); color:var(--accent); font-weight:600;">${escapeHtml(v.Locale)}</span>
+              <span class="opt-badge" style="background:rgba(157,78,221,0.14); color:var(--accent-purple); font-weight:600;">${escapeHtml(provider)}</span>
+            </div>
           </div>
           <div style="display:flex; gap:6px; margin-top:8px;">
             <button class="btn-secondary" style="flex:1; padding:6px 8px; font-size:12px; justify-content:center;" onclick="auditionVoice('${escapeHtml(v.ShortName)}')">
@@ -1283,9 +1366,19 @@ HTML_PAGE = r"""<!DOCTYPE html>
       const gender = document.getElementById('modalGenderFilter').value;
 
       const filtered = allVoices.filter(v => {
-        const matchQuery = !q || v.ShortName.toLowerCase().includes(q) || v.Locale.toLowerCase().includes(q) || v.FriendlyName.toLowerCase().includes(q);
+        const provider = (v.Provider || 'Edge TTS');
+        const matchQuery = !q ||
+          v.ShortName.toLowerCase().includes(q) ||
+          v.Locale.toLowerCase().includes(q) ||
+          v.FriendlyName.toLowerCase().includes(q) ||
+          provider.toLowerCase().includes(q);
         const matchGender = gender === 'All' || v.Gender === gender;
-        const matchRegion = modalRegionFilter === 'All' || v.Locale.startsWith(modalRegionFilter) || (modalRegionFilter === 'hi-IN' && v.Locale === 'hi-IN');
+        let matchRegion = true;
+        if (modalRegionFilter.startsWith('provider:')) {
+          matchRegion = provider.toLowerCase() === modalRegionFilter.slice(9).toLowerCase();
+        } else if (modalRegionFilter !== 'All') {
+          matchRegion = v.Locale.toLowerCase().startsWith(modalRegionFilter.toLowerCase());
+        }
         return matchQuery && matchGender && matchRegion;
       });
 
@@ -1449,10 +1542,11 @@ HTML_PAGE = r"""<!DOCTYPE html>
 
     function filterVoicesTable() {
       const q = document.getElementById('voiceSearch').value.toLowerCase().trim();
-      const filtered = allVoices.filter(v => 
+      const filtered = allVoices.filter(v =>
         v.ShortName.toLowerCase().includes(q) ||
         v.Locale.toLowerCase().includes(q) ||
-        v.FriendlyName.toLowerCase().includes(q)
+        v.FriendlyName.toLowerCase().includes(q) ||
+        (v.Provider || '').toLowerCase().includes(q)
       );
       renderVoiceTable(filtered);
     }
@@ -1576,19 +1670,182 @@ HTML_PAGE = r"""<!DOCTYPE html>
       }
     }
 
+    function loadBengaliDialogueSample() {
+      const box = document.getElementById('dialogueInput');
+      if (!box) return;
+      box.value = `[নবনীতা | bn-BD-NabanitaNeural]: স্বাগতম! আজকের বাংলা টেক্সট টু স্পিচ স্টুডিও পর্বে আপনাকে অনেক শুভেচ্ছা।
+[প্রদীপ | bn-BD-PradeepNeural | rate=+3%]: ধন্যবাদ নবনীতা! এখন পুরুষ ও নারী উভয় কণ্ঠেই সাবলীল বাংলা অডিও তৈরি করা যাচ্ছে।
+[তানিশা | bn-IN-TanishaaNeural]: আর ElevenLabs যুক্ত থাকায় আরও স্বাভাবিক ও আবেগময় কণ্ঠস্বর ব্যবহার করা সম্ভব।
+[ভাস্কর | bn-IN-BashkarNeural]: চলুন, এখনই মাস্টার ডায়ালগটি তৈরি করে শুনি!`;
+      localStorage.setItem('tts_dialogue', box.value);
+    }
+
+    function updateElevenLabsBadge(status) {
+      const badge = document.getElementById('elStatusBadge');
+      if (!badge) return;
+      if (status.configured) {
+        badge.textContent = status.source === 'env'
+          ? `Connected (ENV) · ${status.model}`
+          : `Connected (Session) · ${status.model}`;
+        badge.style.background = 'rgba(0,245,155,0.16)';
+        badge.style.color = '#00f59b';
+      } else {
+        badge.textContent = 'Not configured';
+        badge.style.background = 'rgba(255,255,255,0.08)';
+        badge.style.color = 'var(--subtext)';
+      }
+      const modelSelect = document.getElementById('elModelSelect');
+      if (modelSelect && status.model) modelSelect.value = status.model;
+      if (status.voice_settings) {
+        const vs = status.voice_settings;
+        if (vs.stability !== undefined) {
+          document.getElementById('elStability').value = vs.stability;
+          document.getElementById('elStabilityLabel').textContent = Number(vs.stability).toFixed(2);
+        }
+        if (vs.similarity_boost !== undefined) {
+          document.getElementById('elSimilarity').value = vs.similarity_boost;
+          document.getElementById('elSimilarityLabel').textContent = Number(vs.similarity_boost).toFixed(2);
+        }
+        if (vs.style !== undefined) {
+          document.getElementById('elStyle').value = vs.style;
+          document.getElementById('elStyleLabel').textContent = Number(vs.style).toFixed(2);
+        }
+      }
+    }
+
+    function renderElevenLabsVoices(elVoices) {
+      const container = document.getElementById('elVoicesContainer');
+      const grid = document.getElementById('elVoicesGrid');
+      const count = document.getElementById('elVoiceCount');
+      if (!container || !grid || !count) return;
+      if (!elVoices || !elVoices.length) {
+        container.style.display = 'none';
+        return;
+      }
+      count.textContent = String(elVoices.length);
+      grid.innerHTML = '';
+      elVoices.forEach(v => {
+        const card = document.createElement('div');
+        card.className = 'voice-hub-card';
+        const isFem = v.Gender === 'Female';
+        card.innerHTML = `
+          <div>
+            <div style="display:flex; justify-content:space-between; gap:6px; margin-bottom:4px;">
+              <span style="font-weight:700; font-size:13px; color:var(--text);">${escapeHtml(v.FriendlyName)}</span>
+              <span class="tag-gender ${isFem ? 'tag-female' : 'tag-male'}">${escapeHtml(v.Gender)}</span>
+            </div>
+            <div style="font-size:11px; color:var(--subtext); font-family:var(--font-mono); margin-bottom:6px; word-break:break-all;">${escapeHtml(v.ShortName)}</div>
+          </div>
+          <div style="display:flex; gap:6px;">
+            <button class="btn-secondary" style="flex:1; padding:5px 8px; font-size:11px; justify-content:center;" onclick="auditionVoice('${escapeHtml(v.ShortName)}')">Audition</button>
+            <button class="btn-primary" style="flex:1; padding:5px 8px; font-size:11px; justify-content:center;" onclick="useVoiceInStudio('${escapeHtml(v.ShortName)}')">Use</button>
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+      container.style.display = 'block';
+    }
+
+    async function loadElevenLabsStatus() {
+      try {
+        const res = await fetch('/api/elevenlabs/status');
+        if (!res.ok) return;
+        const status = await res.json();
+        updateElevenLabsBadge(status);
+        const elVoices = allVoices.filter(v => v.Provider === 'ElevenLabs');
+        renderElevenLabsVoices(elVoices);
+      } catch (err) {
+        console.warn('ElevenLabs status check failed:', err);
+      }
+    }
+
+    async function saveElevenLabsConfig() {
+      const btn = document.getElementById('elSaveBtn');
+      const msg = document.getElementById('elMessage');
+      const apiKeyInput = document.getElementById('elApiKey');
+      const payload = {
+        model: document.getElementById('elModelSelect').value,
+        voice_settings: {
+          stability: parseFloat(document.getElementById('elStability').value),
+          similarity_boost: parseFloat(document.getElementById('elSimilarity').value),
+          style: parseFloat(document.getElementById('elStyle').value),
+        }
+      };
+      if (apiKeyInput.value.trim()) {
+        payload.api_key = apiKeyInput.value.trim();
+      }
+      btn.disabled = true;
+      msg.textContent = 'Connecting to ElevenLabs...';
+      msg.style.color = 'var(--subtext)';
+      try {
+        const res = await fetch('/api/elevenlabs/config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok || data.error) throw new Error(data.error || 'Configuration failed');
+        apiKeyInput.value = '';
+        updateElevenLabsBadge(data);
+        const vRes = await fetch('/api/voices');
+        allVoices = await vRes.json();
+        renderVoiceSelect();
+        renderVoiceTable(allVoices);
+        const elVoices = allVoices.filter(v => v.Provider === 'ElevenLabs');
+        renderElevenLabsVoices(elVoices);
+        msg.textContent = data.configured
+          ? `Saved! Loaded ${elVoices.length} ElevenLabs voices.`
+          : 'Settings saved. Enter an API key to load voices.';
+        msg.style.color = '#00f59b';
+      } catch (err) {
+        msg.textContent = 'Error: ' + err.message;
+        msg.style.color = '#ff6b81';
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function clearElevenLabsKey() {
+      const msg = document.getElementById('elMessage');
+      try {
+        const res = await fetch('/api/elevenlabs/config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ clear_key: true })
+        });
+        const data = await res.json();
+        updateElevenLabsBadge(data);
+        const vRes = await fetch('/api/voices');
+        allVoices = await vRes.json();
+        renderVoiceSelect();
+        renderVoiceTable(allVoices);
+        renderElevenLabsVoices([]);
+        msg.textContent = 'Session key cleared.';
+        msg.style.color = 'var(--subtext)';
+      } catch (err) {
+        msg.textContent = 'Error: ' + err.message;
+        msg.style.color = '#ff6b81';
+      }
+    }
+
     async function auditionVoice(voiceId) {
       const input = document.getElementById('textInput');
-      const sample = input.value.slice(input.selectionStart, input.selectionEnd) || input.value.trim().slice(0, 320);
+      const selected = input.value.slice(input.selectionStart, input.selectionEnd) || input.value.trim().slice(0, 320);
+      const isBengali = voiceId.toLowerCase().startsWith('bn-');
+      const fallbackText = isBengali
+        ? 'নমস্কার! টেক্সট টু স্পিচ স্টুডিও থেকে বাংলা কণ্ঠস্বরের নমুনা শুনছেন।'
+        : `This is a sample of ${voiceId}.`;
       try {
         const res = await fetch('/api/synthesize', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            text: sample || `This is a sample of ${voiceId}.`,
+            text: selected || fallbackText,
             voice: voiceId
           })
         });
         const data = await res.json();
+        if (data.error) throw new Error(data.error);
         if (data.audio_url) {
           const audio = new Audio(data.audio_url);
           audio.play();
@@ -1799,6 +2056,22 @@ class WebStudioHandler(BaseHTTPRequestHandler):
             self._send_json(presets)
             return
 
+        if path == "/api/elevenlabs/status":
+            self._send_json(engine.get_elevenlabs_status())
+            return
+
+        if path == "/api/elevenlabs/voices":
+            try:
+                voices = engine.refresh_elevenlabs_voices()
+                self._send_json(voices)
+            except ValueError as exc:
+                self._send_json({"error": str(exc)}, status=400)
+            except ConnectionError as exc:
+                self._send_json({"error": str(exc)}, status=503)
+            except Exception as exc:
+                self._send_json({"error": str(exc)}, status=502)
+            return
+
         if path.startswith("/static/"):
             fname = path[len("/static/"):]
             fpath = STATIC_OUTPUT_DIR / fname
@@ -1881,6 +2154,31 @@ class WebStudioHandler(BaseHTTPRequestHandler):
                 self._send_json({"error": str(exc)}, status=400)
             return
 
+        if path == "/api/elevenlabs/config":
+            try:
+                clear_key = bool(data.get("clear_key", False))
+                api_key = data.get("api_key")
+                model_id = data.get("model") or data.get("model_id")
+                voice_settings = data.get("voice_settings")
+                status = engine.configure_elevenlabs(
+                    api_key=api_key,
+                    model_id=model_id,
+                    voice_settings=voice_settings,
+                    clear_key=clear_key,
+                )
+                # Refresh account voices when a key is supplied or active
+                if status["configured"] and not clear_key and (api_key or status["voice_count"] == 0):
+                    engine.refresh_elevenlabs_voices()
+                    status = engine.get_elevenlabs_status()
+                self._send_json(status)
+            except ValueError as exc:
+                self._send_json({"error": str(exc)}, status=400)
+            except ConnectionError as exc:
+                self._send_json({"error": str(exc)}, status=503)
+            except Exception as exc:
+                self._send_json({"error": str(exc)}, status=502)
+            return
+
         if path == "/api/synthesize":
             text = data.get("text", "").strip()
             if not text:
@@ -1891,6 +2189,8 @@ class WebStudioHandler(BaseHTTPRequestHandler):
             rate = data.get("rate", "+0%")
             pitch = data.get("pitch", "+0Hz")
             subtitles = bool(data.get("subtitles", True))
+            elevenlabs_model = data.get("elevenlabs_model") or data.get("model_id")
+            elevenlabs_settings = data.get("elevenlabs_settings") or data.get("voice_settings")
 
             out_filename = engine.generate_auto_filename(text)
             out_path = STATIC_OUTPUT_DIR / out_filename
@@ -1903,6 +2203,8 @@ class WebStudioHandler(BaseHTTPRequestHandler):
                     rate=rate,
                     pitch=pitch,
                     generate_subtitles=subtitles,
+                    elevenlabs_model=elevenlabs_model,
+                    elevenlabs_settings=elevenlabs_settings,
                 )
                 self._send_json(
                     {

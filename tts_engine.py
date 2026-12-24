@@ -21,11 +21,60 @@ from typing import Any, Callable, Dict, List, Optional
 import threading
 import uuid
 import edge_tts
+import elevenlabs_provider
 import studio_audio
 
 DEFAULT_VOICE = "en-US-ChristopherNeural"
 ECHON_VOICE = "echon-narrator"
 ECHON_V1_VOICE = "echon-narrator-v1"
+
+# Official Microsoft Edge Neural voices for Bengali (Bangladesh & India)
+BENGALI_EDGE_VOICES: List[Dict[str, Any]] = [
+    {
+        "Name": "Microsoft Server Speech Text to Speech Voice (bn-BD, NabanitaNeural)",
+        "ShortName": "bn-BD-NabanitaNeural",
+        "Gender": "Female",
+        "Locale": "bn-BD",
+        "SuggestedCodec": "audio-24khz-48kbitrate-mono-mp3",
+        "FriendlyName": "Microsoft Nabanita Online (Natural) - Bengali (Bangladesh)",
+        "Status": "GA",
+        "VoiceTag": {"VoicePersonalities": ["Friendly", "Positive", "Bangla"]},
+        "Provider": "Edge TTS",
+    },
+    {
+        "Name": "Microsoft Server Speech Text to Speech Voice (bn-BD, PradeepNeural)",
+        "ShortName": "bn-BD-PradeepNeural",
+        "Gender": "Male",
+        "Locale": "bn-BD",
+        "SuggestedCodec": "audio-24khz-48kbitrate-mono-mp3",
+        "FriendlyName": "Microsoft Pradeep Online (Natural) - Bengali (Bangladesh)",
+        "Status": "GA",
+        "VoiceTag": {"VoicePersonalities": ["Friendly", "Positive", "Bangla"]},
+        "Provider": "Edge TTS",
+    },
+    {
+        "Name": "Microsoft Server Speech Text to Speech Voice (bn-IN, TanishaaNeural)",
+        "ShortName": "bn-IN-TanishaaNeural",
+        "Gender": "Female",
+        "Locale": "bn-IN",
+        "SuggestedCodec": "audio-24khz-48kbitrate-mono-mp3",
+        "FriendlyName": "Microsoft Tanishaa Online (Natural) - Bengali (India)",
+        "Status": "GA",
+        "VoiceTag": {"VoicePersonalities": ["Friendly", "Positive", "Bangla"]},
+        "Provider": "Edge TTS",
+    },
+    {
+        "Name": "Microsoft Server Speech Text to Speech Voice (bn-IN, BashkarNeural)",
+        "ShortName": "bn-IN-BashkarNeural",
+        "Gender": "Male",
+        "Locale": "bn-IN",
+        "SuggestedCodec": "audio-24khz-48kbitrate-mono-mp3",
+        "FriendlyName": "Microsoft Bashkar Online (Natural) - Bengali (India)",
+        "Status": "GA",
+        "VoiceTag": {"VoicePersonalities": ["Friendly", "Positive", "Bangla"]},
+        "Provider": "Edge TTS",
+    },
+]
 
 # Curated voice presets for popular content creation styles
 BUILTIN_PRESETS: Dict[str, Dict[str, Any]] = {
@@ -143,6 +192,42 @@ BUILTIN_PRESETS: Dict[str, Dict[str, Any]] = {
         "pitch": "+8Hz",
         "volume": "+0%",
     },
+    "bengali_bd_female": {
+        "name": "Bengali Female (BD)",
+        "description": "Clear, natural Bangladeshi Bangla female narration (Nabanita)",
+        "voice": "bn-BD-NabanitaNeural",
+        "rate": "+0%",
+        "pitch": "+0Hz",
+        "volume": "+0%",
+        "provider": "Edge TTS",
+    },
+    "bengali_bd_male": {
+        "name": "Bengali Male (BD)",
+        "description": "Warm, articulate Bangladeshi Bangla male narration (Pradeep)",
+        "voice": "bn-BD-PradeepNeural",
+        "rate": "+0%",
+        "pitch": "+0Hz",
+        "volume": "+0%",
+        "provider": "Edge TTS",
+    },
+    "bengali_in_female": {
+        "name": "Bengali Female (IN)",
+        "description": "Calm, expressive Kolkata Bangla female storyteller (Tanishaa)",
+        "voice": "bn-IN-TanishaaNeural",
+        "rate": "+0%",
+        "pitch": "+0Hz",
+        "volume": "+0%",
+        "provider": "Edge TTS",
+    },
+    "bengali_in_male": {
+        "name": "Bengali Male (IN)",
+        "description": "Crisp, engaging Kolkata Bangla male host (Bashkar)",
+        "voice": "bn-IN-BashkarNeural",
+        "rate": "+0%",
+        "pitch": "+0Hz",
+        "volume": "+0%",
+        "provider": "Edge TTS",
+    },
 }
 
 
@@ -218,6 +303,12 @@ class TTSStudioEngine:
         self._cached_voices: Optional[List[Dict[str, Any]]] = None
         self._custom_presets: Dict[str, Dict[str, Any]] = self._load_custom_presets()
         self._history: List[HistoryItem] = self._load_history()
+        # Session-only ElevenLabs configuration (API key is never written to disk)
+        self._elevenlabs_api_key: Optional[str] = None
+        self._elevenlabs_model: Optional[str] = None
+        self._elevenlabs_voice_settings: Dict[str, Any] = dict(elevenlabs_provider.DEFAULT_VOICE_SETTINGS)
+        self._elevenlabs_voices: List[Dict[str, Any]] = []
+        self._elevenlabs_lock = threading.RLock()
 
 
     def _get_echon_engine(self, version: str = "canonical"):
@@ -241,7 +332,69 @@ class TTSStudioEngine:
 
     def get_available_providers(self) -> List[str]:
         """Return list of active TTS providers."""
-        return ["Edge TTS", "ECHON"]
+        return ["Edge TTS", "ECHON", "ElevenLabs"]
+
+    # ------------------------------------------------------------ ElevenLabs
+
+    def get_elevenlabs_api_key(self) -> Optional[str]:
+        """Return active ElevenLabs API key (session override or environment variable)."""
+        with self._elevenlabs_lock:
+            return elevenlabs_provider.get_api_key(self._elevenlabs_api_key)
+
+    def get_elevenlabs_model(self) -> str:
+        """Return active ElevenLabs model ID."""
+        with self._elevenlabs_lock:
+            return elevenlabs_provider.get_default_model(self._elevenlabs_model)
+
+    def get_elevenlabs_status(self) -> Dict[str, Any]:
+        """Return non-secret ElevenLabs configuration status."""
+        with self._elevenlabs_lock:
+            if self._elevenlabs_api_key:
+                source = "session"
+            elif elevenlabs_provider.get_api_key(None):
+                source = "env"
+            else:
+                source = "none"
+            return {
+                "configured": source != "none",
+                "source": source,
+                "model": self.get_elevenlabs_model(),
+                "models": elevenlabs_provider.ELEVENLABS_MODELS,
+                "voice_count": len(self._elevenlabs_voices),
+                "voice_settings": dict(self._elevenlabs_voice_settings),
+            }
+
+    def configure_elevenlabs(
+        self,
+        api_key: Optional[str] = None,
+        model_id: Optional[str] = None,
+        voice_settings: Optional[Dict[str, Any]] = None,
+        clear_key: bool = False,
+    ) -> Dict[str, Any]:
+        """Update in-memory ElevenLabs configuration without persisting the key to disk."""
+        with self._elevenlabs_lock:
+            if clear_key:
+                self._elevenlabs_api_key = None
+                self._elevenlabs_voices = []
+            elif api_key is not None and api_key.strip():
+                self._elevenlabs_api_key = api_key.strip()
+            if model_id is not None and model_id.strip():
+                self._elevenlabs_model = model_id.strip()
+            if isinstance(voice_settings, dict):
+                self._elevenlabs_voice_settings = elevenlabs_provider.sanitize_voice_settings(
+                    {**self._elevenlabs_voice_settings, **voice_settings}
+                )
+            self._cached_voices = None
+            return self.get_elevenlabs_status()
+
+    def refresh_elevenlabs_voices(self, api_key: Optional[str] = None) -> List[Dict[str, Any]]:
+        """Fetch ElevenLabs account voices and cache them in memory only."""
+        key = elevenlabs_provider.get_api_key(api_key if api_key is not None else self._elevenlabs_api_key)
+        voices = elevenlabs_provider.list_voices(api_key=key)
+        with self._elevenlabs_lock:
+            self._elevenlabs_voices = voices
+            self._cached_voices = None
+        return list(voices)
 
     # ------------------------------------------------------------------ Metrics
 
@@ -254,7 +407,8 @@ class TTSStudioEngine:
 
         char_count = len(stripped)
         char_no_spaces = len(re.sub(r"\s+", "", stripped))
-        words = re.findall(r"\b\w+\b", stripped)
+        # Include Bengali Unicode range so vowel signs (matras) don't split words
+        words = re.findall(r"[\u0980-\u09ff]+|\b\w+\b", stripped)
         
         # CJK fallback: if very few words detected but many characters, estimate by character count
         cjk_chars = len(re.findall(r'[\u4e00-\u9fff\u3040-\u309f\u30a0-\u30ff\uac00-\ud7af]', stripped))
@@ -303,10 +457,59 @@ class TTSStudioEngine:
 
     # ------------------------------------------------------------------ Voices
 
+    def _inject_builtin_voices(self, voices: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """Ensure ECHON and built-in Bengali Edge TTS voices are always present."""
+        result = list(voices)
+        existing = {v.get("ShortName") for v in result}
+        echon_v = [
+            {
+                "Name": "ECHON Neural Speech Model (en-US, ECHONNarrator V2)",
+                "ShortName": "echon-narrator",
+                "Gender": "Neutral",
+                "Locale": "en-US",
+                "SuggestedCodec": "audio-22khz-16bit-mono-pcm",
+                "FriendlyName": "ECHON Narrator V2 (High Fidelity Neural AI - Offline)",
+                "Status": "GA",
+                "VoiceTag": {"VoicePersonalities": ["Calm", "Narrative", "LocalOffline", "HiFi-GAN"]},
+                "Provider": "ECHON",
+            },
+            {
+                "Name": "ECHON Neural Speech Model (en-US, ECHONNarrator V1)",
+                "ShortName": "echon-narrator-v1",
+                "Gender": "Neutral",
+                "Locale": "en-US",
+                "SuggestedCodec": "audio-22khz-16bit-mono-pcm",
+                "FriendlyName": "ECHON Narrator V1 (Legacy Prototype - Offline)",
+                "Status": "GA",
+                "VoiceTag": {"VoicePersonalities": ["Calm", "Narrative", "Prototype", "Griffin-Lim"]},
+                "Provider": "ECHON",
+            },
+        ]
+        prepend = [ev for ev in echon_v if ev["ShortName"] not in existing]
+        bengali_missing = [dict(bv) for bv in BENGALI_EDGE_VOICES if bv["ShortName"] not in existing]
+        result = prepend + result + bengali_missing
+        return result
+
+    def _with_elevenlabs_voices(self, voices: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """Append in-memory ElevenLabs voices without writing them to disk cache."""
+        with self._elevenlabs_lock:
+            el_voices = list(self._elevenlabs_voices)
+        if not el_voices:
+            return voices
+        existing = {v.get("ShortName") for v in voices}
+        extras = [dict(v) for v in el_voices if v.get("ShortName") not in existing]
+        return extras + voices
+
     async def list_voices(self, force_refresh: bool = False) -> List[Dict[str, Any]]:
-        """Fetch all available Microsoft Edge neural voices (with local cache)."""
+        """Fetch all available Microsoft Edge neural voices, Bengali voices, ECHON, and ElevenLabs voices."""
         if self._cached_voices and not force_refresh:
-            return self._cached_voices
+            return self._with_elevenlabs_voices(self._cached_voices)
+
+        if force_refresh and self.get_elevenlabs_api_key():
+            try:
+                await asyncio.to_thread(self.refresh_elevenlabs_voices)
+            except Exception:
+                pass
 
         # Check disk cache if not expired (< 7 days)
         if self.voices_cache_file.exists() and not force_refresh:
@@ -316,80 +519,30 @@ class TTSStudioEngine:
                 if age_days < 7:
                     with open(self.voices_cache_file, "r", encoding="utf-8") as f:
                         cached = json.load(f)
-                        echon_v = [
-                            {
-                                'Name': 'ECHON Neural Speech Model (en-US, ECHONNarrator V2)',
-                                'ShortName': 'echon-narrator',
-                                'Gender': 'Neutral',
-                                'Locale': 'en-US',
-                                'SuggestedCodec': 'audio-22khz-16bit-mono-pcm',
-                                'FriendlyName': 'ECHON Narrator V2 (High Fidelity Neural AI - Offline)',
-                                'Status': 'GA',
-                                'VoiceTag': {'VoicePersonalities': ['Calm', 'Narrative', 'LocalOffline', 'HiFi-GAN']},
-                                'Provider': 'ECHON',
-                            },
-                            {
-                                'Name': 'ECHON Neural Speech Model (en-US, ECHONNarrator V1)',
-                                'ShortName': 'echon-narrator-v1',
-                                'Gender': 'Neutral',
-                                'Locale': 'en-US',
-                                'SuggestedCodec': 'audio-22khz-16bit-mono-pcm',
-                                'FriendlyName': 'ECHON Narrator V1 (Legacy Prototype - Offline)',
-                                'Status': 'GA',
-                                'VoiceTag': {'VoicePersonalities': ['Calm', 'Narrative', 'Prototype', 'Griffin-Lim']},
-                                'Provider': 'ECHON',
-                            }
-                        ]
-                        for ev in echon_v:
-                            if not any(v.get("ShortName") == ev["ShortName"] for v in cached):
-                                cached = [ev] + cached
-                        self._cached_voices = cached
-                        return self._cached_voices
+                        self._cached_voices = self._inject_builtin_voices(cached)
+                        return self._with_elevenlabs_voices(self._cached_voices)
             except Exception:
                 pass
 
         try:
             voices = await edge_tts.list_voices()
-            echon_voices: List[Dict[str, Any]] = [
-                {
-                    "Name": "ECHON Neural Speech Model (en-US, ECHONNarrator)",
-                    "ShortName": "echon-narrator",
-                    "Gender": "Neutral",
-                    "Locale": "en-US",
-                    "SuggestedCodec": "audio-22khz-16bit-mono-pcm",
-                    "FriendlyName": "ECHON Narrator (Local Neural AI - Offline)",
-                    "Status": "GA",
-                    "VoiceTag": {"VoicePersonalities": ["Calm", "Narrative", "LocalOffline"]},
-                    "Provider": "ECHON",
-                }
-            ]
-            all_voices = echon_voices + voices
+            all_voices = self._inject_builtin_voices(voices)
             self._cached_voices = all_voices
             self._atomic_json_write(self.voices_cache_file, all_voices)
-            return all_voices
-        except Exception as exc:
+            return self._with_elevenlabs_voices(all_voices)
+        except Exception:
             if self._cached_voices:
-                return self._cached_voices
+                return self._with_elevenlabs_voices(self._cached_voices)
             if self.voices_cache_file.exists():
                 try:
                     with open(self.voices_cache_file, "r", encoding="utf-8") as f:
-                        self._cached_voices = json.load(f)
-                    return self._cached_voices
+                        self._cached_voices = self._inject_builtin_voices(json.load(f))
+                    return self._with_elevenlabs_voices(self._cached_voices)
                 except Exception:
                     pass
-            # Robust offline fallback: ECHON works 100% offline without internet
-            echon_v = [{
-                "Name": "ECHON Neural Speech Model (en-US, ECHONNarrator)",
-                "ShortName": "echon-narrator",
-                "Gender": "Neutral",
-                "Locale": "en-US",
-                "SuggestedCodec": "audio-22khz-16bit-mono-pcm",
-                "FriendlyName": "ECHON Narrator (Local Neural AI - Offline)",
-                "Status": "GA",
-                "VoiceTag": {"VoicePersonalities": ["Calm", "Narrative", "LocalOffline"]},
-                "Provider": "ECHON",
-            }]
-            return echon_v
+            # Robust offline fallback: ECHON + built-in Bengali catalog metadata
+            fallback = self._inject_builtin_voices([])
+            return self._with_elevenlabs_voices(fallback)
 
     def list_voices_sync(self, force_refresh: bool = False) -> List[Dict[str, Any]]:
         """Synchronous wrapper for list_voices."""
@@ -462,11 +615,90 @@ class TTSStudioEngine:
         volume: str = "+0%",
         generate_subtitles: bool = False,
         progress_cb: Optional[Callable[[str], None]] = None,
+        elevenlabs_model: Optional[str] = None,
+        elevenlabs_settings: Optional[Dict[str, Any]] = None,
     ) -> SynthesisResult:
         """Synthesize text into neural MP3 audio with optional SRT/VTT subtitles."""
         cleaned_text = text.strip()
         if not cleaned_text:
             raise ValueError("Input text cannot be empty.")
+
+        if elevenlabs_provider.is_elevenlabs_voice(voice):
+            model = elevenlabs_model or self.get_elevenlabs_model()
+            if progress_cb:
+                progress_cb(f"Synthesizing speech with ElevenLabs ({model})...")
+
+            if output_path is None:
+                output_path = self.generate_auto_filename(cleaned_text)
+
+            out_path = Path(output_path)
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+
+            settings = elevenlabs_provider.sanitize_voice_settings(
+                {**self._elevenlabs_voice_settings, **(elevenlabs_settings or {})},
+                rate=rate,
+            )
+            audio_bytes, cues = await asyncio.to_thread(
+                elevenlabs_provider.synthesize,
+                cleaned_text,
+                voice,
+                self.get_elevenlabs_api_key(),
+                model,
+                rate,
+                "mp3_44100_128",
+                settings,
+                generate_subtitles,
+            )
+            out_path.write_bytes(audio_bytes)
+
+            metrics = self.analyze_text(cleaned_text, rate)
+            duration_sec = metrics.estimated_duration_seconds
+            if cues:
+                duration_sec = round(max(c[1] for c in cues) / 1000.0, 2)
+
+            srt_text: Optional[str] = None
+            vtt_text: Optional[str] = None
+            srt_file: Optional[str] = None
+            vtt_file: Optional[str] = None
+
+            if generate_subtitles:
+                if not cues:
+                    est_ms = max(500, round(duration_sec * 1000))
+                    cues = [[0, est_ms, cleaned_text]]
+                srt_text = self._format_cues(cues)
+                vtt_text = self._convert_srt_to_vtt(srt_text)
+                srt_file = str(out_path.with_suffix(".srt"))
+                vtt_file = str(out_path.with_suffix(".vtt"))
+                with open(srt_file, "w", encoding="utf-8") as f:
+                    f.write(srt_text)
+                with open(vtt_file, "w", encoding="utf-8") as f:
+                    f.write(vtt_text)
+
+            result = SynthesisResult(
+                audio_path=str(out_path.resolve()),
+                audio_bytes=audio_bytes,
+                duration_estimate_sec=duration_sec,
+                character_count=metrics.char_count,
+                word_count=metrics.word_count,
+                voice=voice,
+                srt_subtitles=srt_text,
+                vtt_subtitles=vtt_text,
+                srt_path=srt_file,
+                vtt_path=vtt_file,
+            )
+            self._record_history(
+                text=cleaned_text,
+                voice=voice,
+                audio_path=result.audio_path,
+                duration=result.duration_estimate_sec,
+                char_count=result.character_count,
+                word_count=result.word_count,
+                has_subs=bool(generate_subtitles and srt_file),
+                mode="single",
+            )
+            if progress_cb:
+                progress_cb(f"Speech saved successfully to {out_path.name}")
+            return result
 
         if voice.lower().startswith("echon"):
             if progress_cb:
@@ -668,7 +900,7 @@ class TTSStudioEngine:
                         pitch = token.split("=", 1)[1]
                     elif token.startswith("volume="):
                         volume = token.split("=", 1)[1]
-                    elif "Neural" in token or "-" in token:
+                    elif "Neural" in token or "-" in token or token.lower().startswith("elevenlabs:"):
                         voice = token
 
                 lines.append(

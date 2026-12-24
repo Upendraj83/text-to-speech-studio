@@ -69,8 +69,9 @@ async function api(route, data, binary=false) {
   return result;
 }
 function snapshot(line) {
-  const locale = line.voice.startsWith("echon") ? "en-us" : line.voice.split("-").slice(0,2).join("-").toLowerCase();
-  const rules = project.rules.filter(r => r.word && r.spoken && (!r.locale || [locale,locale.slice(0,2)].includes(r.locale.toLowerCase())) && line.text.includes(r.word));
+  const low = line.voice.toLowerCase();
+  const locale = low.startsWith("echon") ? "en-us" : low.startsWith("elevenlabs:") ? "" : line.voice.split("-").slice(0,2).join("-").toLowerCase();
+  const rules = project.rules.filter(r => r.word && r.spoken && (!r.locale || (locale && [locale,locale.slice(0,2)].includes(r.locale.toLowerCase()))) && line.text.includes(r.word));
   return {text:line.text, voice:line.voice, rate:line.rate, pitch:line.pitch, volume:line.volume, rules};
 }
 const signature = line => JSON.stringify(snapshot(line));
@@ -221,9 +222,16 @@ function drawLine(line,index) {
   for(const [name,label] of [["rate","Rate (%)"],["pitch","Pitch (Hz)"],["volume","Voice volume (%)"]])
     voiceControls[name]=field(values,label,line[name],v=>edit(name,v));
   function setVoiceControls() {
+    const low = line.voice.toLowerCase();
+    const isEchon = low.startsWith("echon");
+    const isElevenLabs = low.startsWith("elevenlabs:");
     for(const name of ["pitch","volume"]) {
-      voiceControls[name].disabled=line.voice.startsWith("echon");
-      voiceControls[name].title=voiceControls[name].disabled ? "ECHON supports speed. Adjust speaker gain in the mix." : "";
+      voiceControls[name].disabled = isEchon || isElevenLabs;
+      voiceControls[name].title = isEchon
+        ? "ECHON supports speed. Adjust speaker gain in the mix."
+        : isElevenLabs
+        ? "ElevenLabs supports speed (0.7–1.2x). Adjust speaker gain in the mix."
+        : "";
     }
   }
   voice.onchange=setVoiceControls;

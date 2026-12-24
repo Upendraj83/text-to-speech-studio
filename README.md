@@ -41,6 +41,23 @@ Open **Project Studio** from the web or desktop header. The desktop button opens
 * **Preview mix** and **Export master & stems** use the same 24 kHz mono timeline. The export includes aligned WAV tracks, SRT and WebVTT captions, and a JSON speaker-to-file map with RMS and peak measurements in dBFS.
 * For local synthesis, set `ECHON_HOME` to an installed ECHON repository containing `src/inference.py` and a supported checkpoint under `checkpoints/`. Install that model's inference dependencies in the studio's Python environment. Open **Voice setup**, select **Offline-only project**, and run **Test offline voice**. Existing recordings can be mixed without contacting a speech provider.
 
+## Bengali (বাংলা) & ElevenLabs AI
+
+* **Free Bengali Neural Voices (Edge TTS):** Both **male** and **female** voices for Bangladesh and India are built in, with matching presets (`bengali_bd_female`, `bengali_bd_male`, `bengali_in_female`, `bengali_in_male`), Bengali Unicode word counting, danda (`।`) phrase splitting, Voice Hub filter chips, Bengali sample auditioning, and a **Load Bengali Sample** button in Dialogue Lab:
+  * `bn-BD-NabanitaNeural` — Female · Bengali (Bangladesh)
+  * `bn-BD-PradeepNeural` — Male · Bengali (Bangladesh)
+  * `bn-IN-TanishaaNeural` — Female · Bengali (India)
+  * `bn-IN-BashkarNeural` — Male · Bengali (India)
+* **ElevenLabs AI Integration (Zero Extra SDK):** Configure your API key via the `ELEVENLABS_API_KEY` environment variable or inside the **ElevenLabs AI** tab in Web Studio (held in server memory for the session only, never written to disk). Supports `eleven_v4` (default, 90+ languages including Bengali), `eleven_v4_turbo`, `eleven_v3` (70+ languages including Bengali), `eleven_multilingual_v2`, and `eleven_flash_v2_5`, account voice discovery (`elevenlabs:<voice_id>`), voice settings (`stability`, `similarity_boost`, `style`), and timestamp-aligned `.srt`/`.vtt` subtitles.
+* **CLI Examples:**
+  ```bash
+  python text_to_speech.py --list-voices --locale bn
+  python text_to_speech.py "স্বাগতম!" --voice bn-BD-NabanitaNeural --srt
+  python text_to_speech.py "নমস্কার!" --voice bn-BD-PradeepNeural --srt
+  ELEVENLABS_API_KEY=your_key python text_to_speech.py --list-voices --provider elevenlabs
+  ELEVENLABS_API_KEY=your_key python text_to_speech.py "স্বাগতম!" --voice elevenlabs:<voice_id> --elevenlabs-model eleven_v4 --srt
+  ```
+
 ## ⚡ The Benchmark: Why TTS Studio Hits Different
 
 | Feature / Metric | 🎙️ **TTS Studio v2.0** | 🤖 **ElevenLabs** | 🧠 **OpenAI TTS** | ☁️ **AWS Polly** | 🌐 **Google Cloud TTS** |
